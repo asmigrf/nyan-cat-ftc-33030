@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NyanCat 33030 Soundboard</title>
+<style>
+  :root { --bg:#0b1033; --card:#1a2160; --text:#fff; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: radial-gradient(circle at 20% 10%, #23307a, var(--bg) 60%);
+    display: flex; flex-direction: column; align-items: center; padding: 24px 16px;
+  }
+  h1 {
+    margin: 0 0 4px; font-size: clamp(1.6rem, 5vw, 2.6rem); text-align: center;
+    background: linear-gradient(90deg,#ff3b3b,#ff9b2f,#ffe93b,#3bff6a,#3bb6ff,#a43bff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  p.sub { margin: 0 0 20px; opacity: .75; text-align: center; }
+  .controls { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; align-items: center; }
+  .controls label { display: flex; gap: 8px; align-items: center; }
+  .grid {
+    display: grid; gap: 14px; width: 100%; max-width: 900px;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+  button.pad {
+    aspect-ratio: 1; border: none; border-radius: 18px; cursor: pointer;
+    color: #fff; font-size: 1rem; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 6px 0 rgba(0,0,0,.35); transition: transform .06s, box-shadow .06s, filter .2s;
+  }
+  button.pad .emoji { font-size: 2.4rem; line-height: 1; }
+  button.pad .key { font-size: .75rem; opacity: .7; font-weight: 500; }
+  button.pad:hover { filter: brightness(1.12); }
+  button.pad:active, button.pad.hit { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+  button.pad:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .btn {
+    background: var(--card); color: #fff; border: 1px solid #3a46a0; border-radius: 10px;
+    padding: 8px 14px; font: inherit; cursor: pointer;
+  }
+  .btn:hover { background: #26307e; }
+  footer { margin-top: 28px; opacity: .55; font-size: .85rem; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>🐱🌈 NyanCat 33030 Soundboard</h1>
+  <p class="sub">Click a pad or press its key. Add your own sounds too!</p>
+
+  <div class="controls">
+    <label>🔊 Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+    <button class="btn" id="stop">⏹ Stop all</button>
+    <label class="btn" style="cursor:pointer">➕ Add sound
+      <input id="upload" type="file" accept="audio/*" multiple hidden>
+    </label>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>All built-in sounds are generated live in your browser — no files needed.</footer>
+
+<script>
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+const master = ctx.createGain();
+master.gain.value = 0.7;
+master.connect(ctx.destination);
+const live = new Set();          // nodes currently playing, for "stop all"
+const uploads = new Set();       // <audio> elements for user sounds
+
+function track(node, end) {
+  live.add(node);
+  node.onended = () => live.delete(node);
+  node.stop(end);
+}
+function osc(type, freq, t0, dur, gainPeak = 0.5) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(master);
+  o.start(t0); track(o, t0 + dur + 0.05);
+  return o;
+}
+function noise(t0, dur, gainPeak = 0.5, filterType = "highpass", filterFreq = 1000) {
+  const len = Math.ceil(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = filterFreq;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(gainPeak, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(master);
+  src.start(t0); track(src, t0 + dur);
+}
+
+const sounds = [
+  { name: "Meow", emoji: "🐱", key: "1", color: "#ff5c8a", play(t) {
+      const o = osc("sawtooth", 500, t, 0.6, 0.35);
+      o.frequency.linearRampToValueAtTime(900, t + 0.15);
+      o.frequency.linearRampToValueAtTime(450, t + 0.6);
+  }},
+  { name: "Air Horn", emoji: "📯", key: "2", color: "#ff8a2b", play(t) {
+      [0, 0.25, 0.5].forEach((d, i) => {
+        const len = i === 2 ? 0.9 : 0.2;
+        [440, 554, 659].forEach(f => osc("sawtooth", f, t + d, len, 0.18));
+      });
+  }},
+  { name: "Laser", emoji: "🔫", key: "3", color: "#e8c400", play(t) {
+      const o = osc("square", 1800, t, 0.35, 0.25);
+      o.frequency.exponentialRampToValueAtTime(120, t + 0.35);
+  }},
+  { name: "Boing", emoji: "🦘", key: "4", color: "#2fc86b", play(t) {
+      const o = osc("sine", 150, t, 0.7, 0.6);
+      o.frequency.exponentialRampToValueAtTime(600, t + 0.1);
+      o.frequency.exponentialRampToValueAtTime(200, t + 0.7);
+  }},
+  { name: "Drum Roll", emoji: "🥁", key: "5", color: "#2b9bff", play(t) {
+      for (let i = 0; i < 20; i++) noise(t + i * 0.06, 0.08, 0.15 + i * 0.015, "bandpass", 300);
+      noise(t + 1.25, 0.6, 0.7, "highpass", 4000);   // crash
+      osc("sine", 80, t + 1.25, 0.5, 0.8);             // kick
+  }},
+  { name: "Ta-da!", emoji: "🎉", key: "6", color: "#9b4bff", play(t) {
+      osc("triangle", 523, t, 0.15, 0.4);
+      osc("triangle", 784, t + 0.15, 0.2, 0.4);
+      [523, 659, 784, 1047].forEach(f => osc("triangle", f, t + 0.35, 1.0, 0.22));
+  }},
+  { name: "Sad Trombone", emoji: "😢", key: "7", color: "#5a6bd6", play(t) {
+      [392, 370, 349].forEach((f, i) => osc("sawtooth", f, t + i * 0.4, 0.38, 0.25));
+      const o = osc("sawtooth", 330, t + 1.2, 1.2, 0.25);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 6; lg.gain.value = 10;
+      lfo.connect(lg).connect(o.frequency); lfo.start(t + 1.2); track(lfo, t + 2.4);
+  }},
+  { name: "Robot Beep", emoji: "🤖", key: "8", color: "#00b3a4", play(t) {
+      [880, 660, 990, 550, 1320].forEach((f, i) => osc("square", f, t + i * 0.09, 0.08, 0.2));
+  }},
+  { name: "Buzzer", emoji: "❌", key: "9", color: "#d93030", play(t) {
+      osc("sawtooth", 110, t, 0.8, 0.35); osc("square", 116, t, 0.8, 0.2);
+  }},
+  { name: "Ding", emoji: "🔔", key: "0", color: "#e0a020", play(t) {
+      osc("sine", 1318, t, 1.5, 0.4); osc("sine", 2636, t, 0.8, 0.12);
+  }},
+  { name: "Rainbow", emoji: "🌈", key: "Q", color: "#ff4fd8", play(t) {
+      [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319].forEach((f, i) =>
+        osc("triangle", f, t + i * 0.06, 0.25, 0.25));
+  }},
+  { name: "Wind", emoji: "💨", key: "W", color: "#6c8aa8", play(t) {
+      noise(t, 1.6, 0.4, "bandpass", 600);
+  }},
+];
+
+const grid = document.getElementById("grid");
+const byKey = {};
+const nextKeys = "ERTYUIOPASDFGHJKLZXCVBNM".split("");
+
+function addPad({ name, emoji, key, color, trigger }) {
+  const b = document.createElement("button");
+  b.className = "pad"; b.style.background = color;
+  b.innerHTML = `<span class="emoji">${emoji}</span><span></span><span class="key">${key ? "[" + key + "]" : ""}</span>`;
+  b.children[1].textContent = name;
+  b.setAttribute("aria-label", name + (key ? ", key " + key : ""));
+  const fire = () => {
+    if (ctx.state === "suspended") ctx.resume();
+    trigger();
+    b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 120);
+  };
+  b.addEventListener("click", fire);
+  if (key) byKey[key.toLowerCase()] = fire;
+  grid.appendChild(b);
+}
+
+sounds.forEach(s => addPad({ ...s, trigger: () => s.play(ctx.currentTime + 0.01) }));
+
+document.addEventListener("keydown", e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const fn = byKey[e.key.toLowerCase()];
+  if (fn) { e.preventDefault(); fn(); }
+});
+
+document.getElementById("vol").addEventListener("input", e => {
+  master.gain.value = +e.target.value;
+  uploads.forEach(a => a.volume = +e.target.value);
+});
+
+document.getElementById("stop").addEventListener("click", () => {
+  live.forEach(n => { try { n.stop(); } catch {} });
+  live.clear();
+  uploads.forEach(a => { a.pause(); a.currentTime = 0; });
+});
+
+const palette = ["#ff5c8a","#ff8a2b","#2fc86b","#2b9bff","#9b4bff","#00b3a4","#e0a020"];
+document.getElementById("upload").addEventListener("change", e => {
+  [...e.target.files].forEach((file, i) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio(url);
+    audio.volume = master.gain.value;
+    uploads.add(audio);
+    addPad({
+      name: file.name.replace(/\.[^.]+$/, "").slice(0, 24),
+      emoji: "🎵",
+      key: nextKeys.shift(),
+      color: palette[(grid.children.length + i) % palette.length],
+      trigger: () => { audio.currentTime = 0; audio.play(); },
+    });
+  });
+  e.target.value = "";
+});
+</script>
+</body>
+</html>
