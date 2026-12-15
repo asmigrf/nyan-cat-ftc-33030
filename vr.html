@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gilla VR soundboard</title>
+<meta name="theme-color" content="#0a140c">
+<meta name="claude:search" content="A VR soundboard for Meta Quest made with WebXR. Stand in a night-time jungle and smack big glowing pads with your hands or controllers to play loud sound effects like an ape roar, monster growl, sonar ping and air horn. Also works with a mouse on a computer.">
+<style>
+  html, body { margin: 0; height: 100%; background: #0a140c; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
+  #info { position: absolute; top: 0; left: 0; right: 0; padding: 14px 18px; text-align: center;
+          background: linear-gradient(#0a140ccc, transparent); pointer-events: none; }
+  #info h1 { margin: 0; color: #b6ff5c; font-size: 26px; text-shadow: 0 0 14px rgba(140,255,80,.5); }
+  #info p { margin: 6px 0 0; opacity: .85; font-size: 15px; }
+  #vrbtn { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+           font: 700 20px system-ui; padding: 16px 30px; border-radius: 14px; border: 2px solid #b6ff5c;
+           background: #17301c; color: #fff; cursor: pointer; }
+  #vrbtn:disabled { opacity: .6; cursor: default; }
+  #loud { position: absolute; bottom: 28px; right: 20px; font: 600 15px system-ui; padding: 12px 16px;
+          border-radius: 12px; border: 1px solid #2f6a36; background: #17301c; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="info">
+  <h1>🦍 Gilla VR Soundboard</h1>
+  <p>On Quest: press <b>Enter VR</b>, then smack the glowing pads with your hands. On a computer: click the pads, drag to look around.</p>
+</div>
+<button id="vrbtn" disabled>Loading…</button>
+<button id="loud">📢 LOUD: OFF</button>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+
+// ---------- Sound engine (same sounds as the phone soundboard) ----------
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+const master = ctx.createGain(); master.gain.value = 1.5;
+const limiter = ctx.createDynamicsCompressor();
+limiter.threshold.value = -10; limiter.knee.value = 0; limiter.ratio.value = 20;
+limiter.attack.value = 0.002; limiter.release.value = 0.1;
+const loudGain = ctx.createGain(); loudGain.gain.value = 1;
+master.connect(limiter).connect(loudGain).connect(ctx.destination);
+const live = new Set();
+function track(node, end) { live.add(node); node.onended = () => live.delete(node); node.stop(end); }
+function osc(type, freq, t0, dur, gainPeak = 0.5) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(master); o.start(t0); track(o, t0 + dur + 0.05);
+  return o;
+}
+function noise(t0, dur, gainPeak = 0.5, filterType = "highpass", filterFreq = 1000) {
+  const len = Math.ceil(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = filterFreq;
+  const g = ctx.createGain(); g.gain.setValueAtTime(gainPeak, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(master); src.start(t0); track(src, t0 + dur);
+}
+const sounds = [
+  { name: "Ape Roar", emoji: "🦍", key: "R", color: "#7a4b2a", play(t) {
+      noise(t, 1.1, 0.6, "lowpass", 700);
+      const o = osc("sawtooth", 90, t, 1.1, 0.45);
+      o.frequency.linearRampToValueAtTime(140, t + 0.3);
+      o.frequency.linearRampToValueAtTime(70, t + 1.1);
+  }},
+  { name: "Monster Growl", emoji: "👹", key: "G", color: "#5a1414", play(t) {
+      const o = osc("sawtooth", 55, t, 1.6, 0.5);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 22; lg.gain.value = 18;
+      lfo.connect(lg).connect(o.frequency); lfo.start(t); track(lfo, t + 1.6);
+      noise(t, 1.6, 0.25, "lowpass", 300);
+  }},
+  { name: "Sonar Ping", emoji: "📡", key: "S", color: "#0f7a7a", play(t) {
+      osc("sine", 1400, t, 1.8, 0.5); osc("sine", 1400, t + 0.45, 1.2, 0.15);
+  }},
+  { name: "Scream", emoji: "😱", key: "X", color: "#a01a3a", play(t) {
+      const o = osc("sawtooth", 700, t, 1.0, 0.3);
+      o.frequency.linearRampToValueAtTime(1300, t + 0.2);
+      o.frequency.linearRampToValueAtTime(900, t + 1.0);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 9; lg.gain.value = 40;
+      lfo.connect(lg).connect(o.frequency); lfo.start(t); track(lfo, t + 1.0);
+  }},
+  { name: "Splash", emoji: "🌊", key: "P", color: "#1e5fa8", play(t) {
+      noise(t, 0.9, 0.7, "bandpass", 1200);
+      for (let i = 0; i < 6; i++) { const o = osc("sine", 600 + Math.random()*900, t + 0.05 + i*0.07, 0.08, 0.2); }
+  }},
+  { name: "Ching!", emoji: "💎", key: "C", color: "#2a8a5a", play(t) {
+      osc("sine", 1975, t, 0.5, 0.35); osc("sine", 2637, t + 0.08, 0.7, 0.3);
+  }},
+  { name: "Meow", emoji: "🐱", key: "1", color: "#ff5c8a", play(t) {
+      const o = osc("sawtooth", 500, t, 0.6, 0.35);
+      o.frequency.linearRampToValueAtTime(900, t + 0.15);
+      o.frequency.linearRampToValueAtTime(450, t + 0.6);
+  }},
+  { name: "Air Horn", emoji: "📯", key: "2", color: "#ff8a2b", play(t) {
+      [0, 0.25, 0.5].forEach((d, i) => {
+        const len = i === 2 ? 0.9 : 0.2;
+        [440, 554, 659].forEach(f => osc("sawtooth", f, t + d, len, 0.18));
+      });
+  }},
+  { name: "Laser", emoji: "🔫", key: "3", color: "#e8c400", play(t) {
+      const o = osc("square", 1800, t, 0.35, 0.25);
+      o.frequency.exponentialRampToValueAtTime(120, t + 0.35);
+  }},
+  { name: "Boing", emoji: "🦘", key: "4", color: "#2fc86b", play(t) {
+      const o = osc("sine", 150, t, 0.7, 0.6);
+      o.frequency.exponentialRampToValueAtTime(600, t + 0.1);
+      o.frequency.exponentialRampToValueAtTime(200, t + 0.7);
+  }},
+  { name: "Drum Roll", emoji: "🥁", key: "5", color: "#2b9bff", play(t) {
+      for (let i = 0; i < 20; i++) noise(t + i * 0.06, 0.08, 0.15 + i * 0.015, "bandpass", 300);
+      noise(t + 1.25, 0.6, 0.7, "highpass", 4000);   // crash
+      osc("sine", 80, t + 1.25, 0.5, 0.8);             // kick
+  }},
+  { name: "Ta-da!", emoji: "🎉", key: "6", color: "#9b4bff", play(t) {
+      osc("triangle", 523, t, 0.15, 0.4);
+      osc("triangle", 784, t + 0.15, 0.2, 0.4);
+      [523, 659, 784, 1047].forEach(f => osc("triangle", f, t + 0.35, 1.0, 0.22));
+  }},
+  { name: "Sad Trombone", emoji: "😢", key: "7", color: "#5a6bd6", play(t) {
+      [392, 370, 349].forEach((f, i) => osc("sawtooth", f, t + i * 0.4, 0.38, 0.25));
+      const o = osc("sawtooth", 330, t + 1.2, 1.2, 0.25);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 6; lg.gain.value = 10;
+      lfo.connect(lg).connect(o.frequency); lfo.start(t + 1.2); track(lfo, t + 2.4);
+  }},
+  { name: "Robot Beep", emoji: "🤖", key: "8", color: "#00b3a4", play(t) {
+      [880, 660, 990, 550, 1320].forEach((f, i) => osc("square", f, t + i * 0.09, 0.08, 0.2));
+  }},
+  { name: "Buzzer", emoji: "❌", key: "9", color: "#d93030", play(t) {
+      osc("sawtooth", 110, t, 0.8, 0.35); osc("square", 116, t, 0.8, 0.2);
+  }},
+  { name: "Ding", emoji: "🔔", key: "0", color: "#e0a020", play(t) {
+      osc("sine", 1318, t, 1.5, 0.4); osc("sine", 2636, t, 0.8, 0.12);
+  }},
+  { name: "Rainbow", emoji: "🌈", key: "Q", color: "#ff4fd8", play(t) {
+      [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319].forEach((f, i) =>
+        osc("triangle", f, t + i * 0.06, 0.25, 0.25));
+  }},
+  { name: "Wind", emoji: "💨", key: "W", color: "#6c8aa8", play(t) {
+      noise(t, 1.6, 0.4, "bandpass", 600);
+  }},
+];
+
+
+let loud = false;
+document.getElementById("loud").onclick = e => {
+  loud = !loud; ctx.resume();
+  limiter.threshold.value = loud ? -24 : -10; loudGain.gain.value = loud ? 1.8 : 1;
+  e.target.textContent = "📢 LOUD: " + (loud ? "ON" : "OFF");
+  loudPad && setLoudLabel();
+};
+
+// ---------- Scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07100a);
+scene.fog = new THREE.Fog(0x07100a, 4, 18);
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 60);
+camera.position.set(0, 1.65, 1.25);   // desktop view: stand back a bit (VR uses your real head)
+
+scene.add(new THREE.HemisphereLight(0x9fd8ff, 0x1a2a12, 0.9));
+const moon = new THREE.DirectionalLight(0xcfe6ff, 0.8); moon.position.set(-3, 6, 2); scene.add(moon);
+
+// ground
+const ground = new THREE.Mesh(new THREE.CircleGeometry(20, 48), new THREE.MeshStandardMaterial({ color: 0x1d3a19, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+
+// jungle trees around the player
+const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 1 });
+const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6a2a, roughness: 1, flatShading: true });
+for (let i = 0; i < 26; i++) {
+  const a = (i / 26) * Math.PI * 2 + Math.random() * 0.2, r = 4 + Math.random() * 6;
+  const h = 2.5 + Math.random() * 2.5;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, h, 7), trunkMat);
+  trunk.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r); scene.add(trunk);
+  const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9 + Math.random() * 0.7, 0), leafMat);
+  leaves.position.set(trunk.position.x, h + 0.4, trunk.position.z); scene.add(leaves);
+}
+// fireflies
+const ffGeo = new THREE.BufferGeometry(), ffPos = [];
+for (let i = 0; i < 150; i++) ffPos.push((Math.random() - .5) * 16, 0.3 + Math.random() * 3, (Math.random() - .5) * 16);
+ffGeo.setAttribute("position", new THREE.Float32BufferAttribute(ffPos, 3));
+const fireflies = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color: 0xccff66, size: 0.05 }));
+scene.add(fireflies);
+
+// ---------- Pads ----------
+function labelTexture(emoji, name, color) {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = color; g.fillRect(0, 0, 256, 256);
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "110px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif"; g.fillText(emoji, 128, 105);
+  g.fillStyle = "#fff"; g.font = "bold 34px system-ui,sans-serif";
+  g.fillText(name, 128, 210, 240);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+const pads = [];
+const padGroup = new THREE.Group(); scene.add(padGroup);
+const PAD = 0.2, R = 0.62, perRow = Math.ceil(sounds.length / 2);
+sounds.forEach((s, i) => {
+  const row = Math.floor(i / perRow), col = i % perRow;
+  const ang = -Math.PI * 0.42 + (col / (perRow - 1)) * Math.PI * 0.84;   // arc in front of you
+  const y = row === 0 ? 1.22 : 0.95;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(PAD + 0.03, PAD + 0.03, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x222222 }));
+  const face = new THREE.Mesh(new THREE.BoxGeometry(PAD, PAD, 0.05), [
+    ...Array(4).fill(new THREE.MeshStandardMaterial({ color: s.color })),
+    new THREE.MeshBasicMaterial({ map: labelTexture(s.emoji, s.name, s.color) }),
+    new THREE.MeshStandardMaterial({ color: s.color }),
+  ]);
+  face.position.z = 0.03;
+  const holder = new THREE.Group();
+  holder.add(base, face);
+  holder.position.set(Math.sin(ang) * R, y, -Math.cos(ang) * R + 0.3);
+  holder.lookAt(0, y, 0.3);
+  holder.rotateX(-0.25);                      // tilt up a bit, like a desk
+  padGroup.add(holder);
+  pads.push({ s, holder, face, cooldown: 0, press: 0 });
+});
+
+// LOUD toggle pad in VR (bottom center)
+let loudPad;
+{
+  const holder = new THREE.Group();
+  const face = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.04), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+  holder.add(face); holder.position.set(0, 0.72, -0.25); holder.rotateX(-0.6);
+  scene.add(holder);
+  loudPad = { holder, face, cooldown: 0, press: 0, isLoud: true };
+  pads.push(loudPad);
+}
+function setLoudLabel() {
+  const c = document.createElement("canvas"); c.width = 384; c.height = 128;
+  const g = c.getContext("2d"); g.fillStyle = loud ? "#d93030" : "#2a2a2a"; g.fillRect(0, 0, 384, 128);
+  g.fillStyle = "#fff"; g.font = "bold 50px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(loud ? "LOUD: ON" : "LOUD: OFF", 192, 66);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  loudPad.face.material = [...Array(4).fill(loudPad.face.material[0] || loudPad.face.material),
+    new THREE.MeshBasicMaterial({ map: t }), new THREE.MeshStandardMaterial({ color: 0x333333 })];
+}
+setLoudLabel();
+
+function hit(p, source) {
+  if (p.cooldown > 0) return;
+  p.cooldown = 0.25; p.press = 1;
+  if (ctx.state === "suspended") ctx.resume();
+  if (p.isLoud) { document.getElementById("loud").click(); }
+  else p.s.play(ctx.currentTime + 0.01);
+  const gp = source && source.gamepad;
+  if (gp && gp.hapticActuators && gp.hapticActuators[0]) gp.hapticActuators[0].pulse(0.8, 60);
+}
+
+// ---------- Hands / controllers (ape fists) ----------
+const fistMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.8 });
+const fists = [];
+for (let i = 0; i < 2; i++) {
+  const grip = renderer.xr.getControllerGrip(i);
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), fistMat);
+  grip.add(fist); scene.add(grip);
+  const hand = renderer.xr.getHand(i); scene.add(hand);
+  const entry = { grip, fist, hand, source: null };
+  grip.addEventListener("connected", e => { entry.source = e.data; });
+  grip.addEventListener("disconnected", () => { entry.source = null; });
+  fists.push(entry);
+}
+
+const tmp = new THREE.Vector3(), local = new THREE.Vector3();
+function checkPoint(worldPoint, source) {
+  for (const p of pads) {
+    local.copy(worldPoint); p.holder.worldToLocal(local);
+    const halfW = p.isLoud ? 0.17 : PAD / 2 + 0.02, halfH = p.isLoud ? 0.07 : PAD / 2 + 0.02;
+    if (Math.abs(local.x) < halfW && Math.abs(local.y) < halfH && local.z < 0.09 && local.z > -0.06) hit(p, source);
+  }
+}
+
+// ---------- Desktop / phone fallback: click to play, drag to look ----------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let dragging = false, moved = 0, lastX = 0, lastY = 0, yaw = 0, pitch = -0.45;
+renderer.domElement.addEventListener("pointerdown", e => { dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; });
+addEventListener("pointermove", e => {
+  if (!dragging) return;
+  moved += Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY);
+  yaw += (e.clientX - lastX) * 0.005; pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - lastY) * 0.005));
+  lastX = e.clientX; lastY = e.clientY;
+});
+addEventListener("pointerup", e => {
+  dragging = false;
+  if (moved > 8) return;
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hitObj = ray.intersectObjects(pads.map(p => p.face))[0];
+  if (hitObj) hit(pads.find(p => p.face === hitObj.object));
+});
+
+// ---------- Enter VR button ----------
+const vrbtn = document.getElementById("vrbtn");
+if (navigator.xr) {
+  navigator.xr.isSessionSupported("immersive-vr").then(ok => {
+    vrbtn.disabled = !ok;
+    vrbtn.textContent = ok ? "🥽 Enter VR" : "VR not available here (works in the Quest browser)";
+  });
+} else { vrbtn.textContent = "VR not available here (works in the Quest browser)"; }
+vrbtn.onclick = async () => {
+  ctx.resume();
+  const session = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+  renderer.xr.setReferenceSpaceType("local-floor");
+  await renderer.xr.setSession(session);
+};
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- Loop ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!renderer.xr.isPresenting) camera.rotation.set(pitch, -yaw, 0, "YXZ");
+  else {
+    for (const f of fists) {
+      const tip = f.hand.joints && f.hand.joints["index-finger-tip"];
+      if (tip && tip.visible) { tip.getWorldPosition(tmp); checkPoint(tmp, f.source); }
+      if (f.grip.visible) { f.fist.getWorldPosition(tmp); checkPoint(tmp, f.source); }
+    }
+  }
+  for (const p of pads) {
+    p.cooldown = Math.max(0, p.cooldown - dt);
+    p.press = Math.max(0, p.press - dt * 5);
+    p.face.position.z = 0.03 - p.press * 0.025;
+  }
+  fireflies.rotation.y += dt * 0.02;
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
