@@ -2,21 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NyanCat 33030 Soundboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gilla soundboard</title>
+<meta name="claude:search" content="A loud soundboard app for playing sound effects into VR voice chat. Tap big colourful pads to play an ape roar, monster growl, sonar ping, air horn, laser and more, or add your own audio files. Dark jungle-at-night look with a volume boost and loud mode.">
+<meta name="theme-color" content="#0a140c">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
-  :root { --bg:#0b1033; --card:#1a2160; --text:#fff; }
+  :root { --bg:#0a140c; --card:#17301c; --text:#fff; color-scheme: dark; }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; color: var(--text);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: radial-gradient(circle at 20% 10%, #23307a, var(--bg) 60%);
-    display: flex; flex-direction: column; align-items: center; padding: 24px 16px;
+    background: radial-gradient(circle at 50% -10%, #2c5a2a, var(--bg) 65%);
+    display: flex; flex-direction: column; align-items: center;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    -webkit-user-select: none; user-select: none; touch-action: manipulation;
   }
   h1 {
     margin: 0 0 4px; font-size: clamp(1.6rem, 5vw, 2.6rem); text-align: center;
-    background: linear-gradient(90deg,#ff3b3b,#ff9b2f,#ffe93b,#3bff6a,#3bb6ff,#a43bff);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
+    color: #b6ff5c; text-shadow: 0 0 18px rgba(140,255,80,.45);
   }
   p.sub { margin: 0 0 20px; opacity: .75; text-align: center; }
   .controls { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; align-items: center; }
@@ -37,16 +41,17 @@
   button.pad:active, button.pad.hit { transform: translateY(5px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
   button.pad:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   .btn {
-    background: var(--card); color: #fff; border: 1px solid #3a46a0; border-radius: 10px;
+    background: var(--card); color: #fff; border: 1px solid #2f6a36; min-height: 44px; border-radius: 10px;
     padding: 8px 14px; font: inherit; cursor: pointer;
   }
-  .btn:hover { background: #26307e; }
+  .btn:hover { background: #21452a; }
+  @media (hover: none) { button.pad .key { display: none; } }
   footer { margin-top: 28px; opacity: .55; font-size: .85rem; text-align: center; }
 </style>
 </head>
 <body>
-  <h1>🐱🌈 NyanCat 33030 Soundboard</h1>
-  <p class="sub">Click a pad or press its key. Add your own sounds too! Turn on 📢 LOUD MODE for big rooms.</p>
+  <h1>🦍 Gilla Soundboard</h1>
+  <p class="sub">Tap a pad to play it. Add your own sounds too! Turn on 📢 LOUD MODE to be extra loud.</p>
 
   <div class="controls">
     <label>🔊 Volume <input id="vol" type="range" min="0" max="3" step="0.05" value="1.5"> <span id="volpct">150%</span></label>
@@ -59,7 +64,7 @@
 
   <div class="grid" id="grid"></div>
 
-  <footer>All built-in sounds are generated live in your browser — no files needed.</footer>
+  <footer>Tip: hold your phone next to your headset mic and tap a pad so everyone in voice chat hears it.<br>All built-in sounds are made live in your browser, so it works offline.</footer>
 
 <script>
 const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -105,6 +110,37 @@ function noise(t0, dur, gainPeak = 0.5, filterType = "highpass", filterFreq = 10
 }
 
 const sounds = [
+  { name: "Ape Roar", emoji: "🦍", key: "R", color: "#7a4b2a", play(t) {
+      noise(t, 1.1, 0.6, "lowpass", 700);
+      const o = osc("sawtooth", 90, t, 1.1, 0.45);
+      o.frequency.linearRampToValueAtTime(140, t + 0.3);
+      o.frequency.linearRampToValueAtTime(70, t + 1.1);
+  }},
+  { name: "Monster Growl", emoji: "👹", key: "G", color: "#5a1414", play(t) {
+      const o = osc("sawtooth", 55, t, 1.6, 0.5);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 22; lg.gain.value = 18;
+      lfo.connect(lg).connect(o.frequency); lfo.start(t); track(lfo, t + 1.6);
+      noise(t, 1.6, 0.25, "lowpass", 300);
+  }},
+  { name: "Sonar Ping", emoji: "📡", key: "S", color: "#0f7a7a", play(t) {
+      osc("sine", 1400, t, 1.8, 0.5); osc("sine", 1400, t + 0.45, 1.2, 0.15);
+  }},
+  { name: "Scream", emoji: "😱", key: "X", color: "#a01a3a", play(t) {
+      const o = osc("sawtooth", 700, t, 1.0, 0.3);
+      o.frequency.linearRampToValueAtTime(1300, t + 0.2);
+      o.frequency.linearRampToValueAtTime(900, t + 1.0);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 9; lg.gain.value = 40;
+      lfo.connect(lg).connect(o.frequency); lfo.start(t); track(lfo, t + 1.0);
+  }},
+  { name: "Splash", emoji: "🌊", key: "P", color: "#1e5fa8", play(t) {
+      noise(t, 0.9, 0.7, "bandpass", 1200);
+      for (let i = 0; i < 6; i++) { const o = osc("sine", 600 + Math.random()*900, t + 0.05 + i*0.07, 0.08, 0.2); }
+  }},
+  { name: "Ching!", emoji: "💎", key: "C", color: "#2a8a5a", play(t) {
+      osc("sine", 1975, t, 0.5, 0.35); osc("sine", 2637, t + 0.08, 0.7, 0.3);
+  }},
   { name: "Meow", emoji: "🐱", key: "1", color: "#ff5c8a", play(t) {
       const o = osc("sawtooth", 500, t, 0.6, 0.35);
       o.frequency.linearRampToValueAtTime(900, t + 0.15);
@@ -162,7 +198,7 @@ const sounds = [
 
 const grid = document.getElementById("grid");
 const byKey = {};
-const nextKeys = "ERTYUIOPASDFGHJKLZXCVBNM".split("");
+const nextKeys = "ETYUIOADFHJKLZVBNM".split("");
 
 function addPad({ name, emoji, key, color, trigger }) {
   const b = document.createElement("button");
@@ -210,7 +246,7 @@ document.getElementById("stop").addEventListener("click", () => {
   uploads.forEach(a => { a.pause(); a.currentTime = 0; });
 });
 
-const palette = ["#ff5c8a","#ff8a2b","#2fc86b","#2b9bff","#9b4bff","#00b3a4","#e0a020"];
+const palette = ["#7a4b2a","#5a1414","#0f7a7a","#1e5fa8","#2a8a5a","#a01a3a","#6a5a14"];
 document.getElementById("upload").addEventListener("change", e => {
   [...e.target.files].forEach((file, i) => {
     const url = URL.createObjectURL(file);
