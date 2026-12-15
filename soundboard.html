@@ -46,10 +46,11 @@
 </head>
 <body>
   <h1>🐱🌈 NyanCat 33030 Soundboard</h1>
-  <p class="sub">Click a pad or press its key. Add your own sounds too!</p>
+  <p class="sub">Click a pad or press its key. Add your own sounds too! Turn on 📢 LOUD MODE for big rooms.</p>
 
   <div class="controls">
-    <label>🔊 Volume <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7"></label>
+    <label>🔊 Volume <input id="vol" type="range" min="0" max="3" step="0.05" value="1.5"> <span id="volpct">150%</span></label>
+    <button class="btn" id="loud">📢 LOUD MODE: OFF</button>
     <button class="btn" id="stop">⏹ Stop all</button>
     <label class="btn" style="cursor:pointer">➕ Add sound
       <input id="upload" type="file" accept="audio/*" multiple hidden>
@@ -63,8 +64,14 @@
 <script>
 const ctx = new (window.AudioContext || window.webkitAudioContext)();
 const master = ctx.createGain();
-master.gain.value = 0.7;
-master.connect(ctx.destination);
+master.gain.value = 1.5;
+// Limiter: lets us push volume high without nasty clipping/crackle
+const limiter = ctx.createDynamicsCompressor();
+limiter.threshold.value = -10; limiter.knee.value = 0;
+limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.1;
+const loudGain = ctx.createGain();   // extra boost after the limiter for LOUD MODE
+loudGain.gain.value = 1;
+master.connect(limiter).connect(loudGain).connect(ctx.destination);
 const live = new Set();          // nodes currently playing, for "stop all"
 const uploads = new Set();       // <audio> elements for user sounds
 
@@ -183,7 +190,18 @@ document.addEventListener("keydown", e => {
 
 document.getElementById("vol").addEventListener("input", e => {
   master.gain.value = +e.target.value;
-  uploads.forEach(a => a.volume = +e.target.value);
+  document.getElementById("volpct").textContent = Math.round(e.target.value * 100) + "%";
+});
+
+let loud = false;
+document.getElementById("loud").addEventListener("click", e => {
+  loud = !loud;
+  if (ctx.state === "suspended") ctx.resume();
+  // LOUD MODE: crank input into the limiter hard and push its output to max
+  limiter.threshold.value = loud ? -24 : -10;
+  loudGain.gain.value = loud ? 1.8 : 1;
+  e.target.textContent = "📢 LOUD MODE: " + (loud ? "ON" : "OFF");
+  e.target.style.background = loud ? "#d93030" : "";
 });
 
 document.getElementById("stop").addEventListener("click", () => {
@@ -197,7 +215,8 @@ document.getElementById("upload").addEventListener("change", e => {
   [...e.target.files].forEach((file, i) => {
     const url = URL.createObjectURL(file);
     const audio = new Audio(url);
-    audio.volume = master.gain.value;
+    // Route uploads through the same boost + limiter as built-in sounds
+    ctx.createMediaElementSource(audio).connect(master);
     uploads.add(audio);
     addPad({
       name: file.name.replace(/\.[^.]+$/, "").slice(0, 24),
