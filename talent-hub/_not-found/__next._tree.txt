@@ -1,4 +1,4 @@
-:HL["/nyan-cat-ftc-33030/talent-hub/_next/static/chunks/2qlo1bh8pf0tc.css","style"]
+:HL["/nyan-cat-ftc-33030/talent-hub/_next/static/chunks/0ukqj7hi_dfaq.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"SvKvqvJBqhxYCIOHvPkLU","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"I7f6smpSYfVYyCqSgN4C2","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
