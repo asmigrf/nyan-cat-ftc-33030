@@ -1,0 +1,1 @@
+(globalThis.TURBOPACK||(globalThis.TURBOPACK=[])).push(["object"==typeof document?document.currentScript:void 0,88886,a=>{a.q("/nyan-cat-ftc-33030/talent-hub/_next/static/media/nyan-logo.3x66oihfuirq4.png")}]);
